@@ -1,0 +1,6 @@
+== Tests
+
+* `internal/vault/vault_test.go` runs the source against a fake of the store over TLS: the settings, the locations (with the fuzz target `FuzzLocation`), KV versions 1 and 2, fields as strings and JSON, the lease given once, each error kind, revocation, the AppRole token revoked at `Close`, and an environment that has no effect.
+* `internal/vault/bao_test.go` starts an OpenBao dev server with TLS and a PostgreSQL in containers, and checks the plugin through sidera's conformance harness, `sdktest.SecretSource`: KV versions 1 and 2, a missing field, a bad token, an AppRole whose token is revoked at shutdown, and a dynamic database secret whose lease is gone after the run. It skips without Docker, and CI runs it.
+
+`make test` runs them all with coverage, `make fuzz` the fuzz targets.

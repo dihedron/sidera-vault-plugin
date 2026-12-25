@@ -1,0 +1,47 @@
+== Access to the store
+
+The plugin's settings go under `plugins.vault` in the project's `sidera.yaml`. They name the server and how the plugin logs in; <<Reference>> lists them all.
+
+[source,yaml]
+----
+plugins:
+  vault:
+    address: https://vault.example.org:8200
+    ca: certs/vault-ca.pem      # a file of the project; or ca_pem, as a secret
+    namespace: team             # Vault Enterprise and OpenBao namespaces; optional
+    token: env:VAULT_TOKEN
+----
+
+`address` must be `https://`: the plugin refuses plain HTTP. It trusts the system's CAs, or only the CA of `ca` (a file, from the project's directory) or `ca_pem` (its PEM text, as a secret). It speaks TLS 1.2 or later.
+
+=== A token
+
+`token` is a secret reference, `env:` or `file:`, never the token itself: a plugin's settings take no secret from another plugin, so the token of the store cannot come from the store. Give the token a policy that reads the paths the courses name, and nothing else:
+
+[source,hcl]
+----
+path "kv/data/deploy/*"     { capabilities = ["read"] }
+path "database/creds/app"   { capabilities = ["read"] }
+path "sys/internal/ui/mounts/*" { capabilities = ["read"] }
+----
+
+The last path lets the plugin find which version of the KV engine a mount runs; without it, the plugin reads every path as version 1 (<<Paths and fields>>).
+
+=== An AppRole
+
+For an automated controller, an AppRole is better than a token kept in a file: the plugin logs in once per run, with `role_id` and the secret `secret_id`, and revokes the token it got when it shuts down, at the end of the run.
+
+[source,yaml]
+----
+plugins:
+  vault:
+    address: https://vault.example.org:8200
+    approle:
+      mount: approle            # where the method is mounted; the default
+      role_id: 6f1e0c1d-0000-4000-8000-000000000000
+      secret_id: file:.state/vault-secret-id
+----
+
+Set either `token` or `approle`, not both. Give the role a short `token_ttl`: a controller that is killed cannot revoke its token, and the TTL then ends it.
+
+The plugin starts with an empty environment, so `VAULT_ADDR`, `VAULT_TOKEN`, `BAO_ADDR` and the like have no effect on it: everything it uses is in its settings.

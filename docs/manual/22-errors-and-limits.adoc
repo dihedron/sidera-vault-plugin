@@ -1,0 +1,31 @@
+== Errors and limits
+
+A reference that cannot be resolved fails the operation that needed it with sidera's error kind `secret`. The message names the reference and the plugin, and says why with a kind of the plugin's own:
+
+[cols="1,3"]
+|===
+| Kind | What happened, and what to do
+
+| `not_found`
+| No secret at the path, or the secret has no such field. The message names the path and the field. Check the path with `vault kv get`, and remember that the field is a top-level key.
+
+| `permission`
+| The store refused the token or the AppRole: the token is not valid, its policy does not cover the path, or the AppRole login failed. Check the policy (<<Access to the store>>).
+
+| `unavailable`
+| The store did not answer in time, could not be reached, or failed (5xx, 429). Each request has 30 seconds, and the operation's own timeout bounds it too.
+
+| `invalid_argument`
+| The reference is not `PATH#FIELD`, the plugin has no settings, or the store refused the request as malformed.
+|===
+
+Settings that are wrong stop the plugin when the run starts, before any course runs: an `http://` address, both or neither of `token` and `approle`, a CA that does not parse.
+
+An error never holds a value, and the plugin passes on Vault's own error strings only, never the body of an answer.
+
+=== Limits
+
+* A value is at most 64 KiB, as sidera takes.
+* The plugin reads; it never writes, renews or rotates a secret.
+* No other login method than a token and AppRole: Kubernetes, JWT and TLS certificates are not supported yet.
+* Reads of one run go one at a time, so that two fields of a dynamic path come from the same read. A course that reads many paths at once waits for each.
