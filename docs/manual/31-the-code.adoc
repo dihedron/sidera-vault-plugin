@@ -1,0 +1,8 @@
+== The code
+
+* `cmd/sidera-vault` is the binary: started by sidera, it serves the plugin protocol through sidera's SDK; started by a person, it answers `version`.
+* `internal/vault/plugin.go` makes the plugin: its name, its settings and its secret source.
+* `internal/vault/source.go` is the source: the settings and the login, the parsing of a location, the reads with their cache by path, the leases, and the mapping of the store's errors to kinds.
+* `internal/command` holds the command line, and `pkg/metadata` the build's version, set at link time.
+
+The plugin talks to the store through OpenBao's Go client, `github.com/openbao/openbao/api/v2`, which speaks the API Vault and OpenBao share. It builds the client from `api.NewConfig`, which reads no environment variable, and sets the token and the namespace itself.

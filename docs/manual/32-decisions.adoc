@@ -1,0 +1,8 @@
+== Decisions
+
+* **One plugin for Vault and OpenBao.** They have one API for what the plugin uses; OpenBao's client is MPL-2.0 and is maintained in the open.
+* **A field is required.** `vault:kv/db` alone would have to choose a field or give JSON of the whole secret; naming the field keeps a value to one secret.
+* **One read per path and run.** The fields of a dynamic secret only make sense together, so they come from one read; the cache is dropped when sidera releases the run's leases.
+* **A lease once.** The lease of a path goes with the first field asked, so that sidera releases it once.
+* **Revoke at shutdown.** The token of an AppRole login is revoked when the plugin stops, through the SDK's `Close` hook of a secret source; a configured token is the operator's and is left alone.
+* **No environment.** The plugin reads nothing from its environment, which sidera keeps empty: what it uses is in `sidera.yaml`, where `sidera config show` shows it.

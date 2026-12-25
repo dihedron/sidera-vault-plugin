@@ -1,0 +1,23 @@
+== What the plugin is
+
+sidera-vault-plugin serves the secret backend `vault` to sidera: a course, a fleet or a parameter names a secret as `vault:PATH#FIELD`, and the plugin reads it from HashiCorp Vault or OpenBao, which have the same API. It reads key-value secrets of both versions of the KV engine, and dynamic secrets, such as database credentials, whose leases it revokes when the run ends.
+
+The plugin has no operations: it resolves references, and sidera does the rest. sidera reads each reference once per run, keeps the value in memory only, and masks it in every event, error and log line.
+
+=== What it needs
+
+* sidera 0.10.2 or later, the first release whose plugins can serve secrets.
+* Vault or OpenBao, over HTTPS. The plugin is tested on OpenBao 2.7.
+* A token, or an AppRole, that may read the secrets the courses name (<<Access to the store>>).
+
+The plugin runs where sidera does: Linux, macOS or Windows, on amd64 or arm64.
+
+=== What a release holds
+
+Each release, on https://github.com/dihedron/sidera-vault-plugin/releases[GitHub], holds:
+
+* an archive for each platform, `sidera-vault-plugin_VERSION_OS_ARCH.tar.gz` (`.zip` for Windows), with the binary `sidera-vault`, the licence and the README;
+* the source archive, `sidera-vault-plugin_VERSION_source.tar.gz`;
+* a software bill of materials for each archive;
+* this manual, `sidera-vault-plugin-manual-VERSION.pdf`;
+* `checksums.txt`, the SHA-256 of every file above, and `checksums.txt.asc`, its signature.

@@ -1,0 +1,27 @@
+== Threat model
+
+[cols="2,3"]
+|===
+| Threat | Answer
+
+| A value leaks through an error, a log or an event
+| Errors hold the path, the field and Vault's error strings, never a value or the body of an answer. sidera registers each value with its redactor before it uses it; the tests check that no value appears in an error or an event.
+
+| The plugin's own credentials leak
+| The token and the secret ID come from `env:` or `file:` references, are registered with sidera's redactor, and reach only this plugin's settings.
+
+| A man in the middle between the plugin and the store
+| `https` only, TLS 1.2 or later, and the system's CAs or the configured CA.
+
+| Dynamic credentials outlive the run
+| Their leases are revoked when the run ends, failed and cancelled runs included; the AppRole token is revoked at shutdown. A killed controller cannot revoke: the TTLs of the store are the backstop.
+
+| A course reads more than it should
+| The plugin can read only what its token's policy allows: give it one per project, with read on the paths the courses name.
+
+| Values left on disk
+| The plugin keeps its reads in memory, for the run, and writes nothing.
+
+| The environment steers the client to another server or token
+| The client reads no environment variable; sidera starts plugins with an empty environment anyway.
+|===

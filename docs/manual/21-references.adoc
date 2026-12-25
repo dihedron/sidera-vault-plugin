@@ -1,0 +1,35 @@
+== Naming secrets
+
+A reference is `vault:PATH#FIELD`, wherever sidera takes a secret: an argument typed secret, a fleet's `password`, a secret parameter on the command line.
+
+[source,python]
+----
+load("@op//file", "file")
+
+def main(ctx):
+    for h in ctx.fleet.all():
+        file.content(h, path = "/etc/app/db.password", mode = "0600",
+                     secret_data = secret("vault:kv/deploy/db#password"))
+----
+
+=== Paths and fields
+
+`PATH` is the path that `vault read` takes, without `/v1/`. `FIELD`, after the `#`, names a top-level key of the secret's data, and is required. A path has no empty, `.` or `..` segment, and no `?`.
+
+* On a mount of the KV engine version 2, the plugin inserts `data/` after the mount, as `vault kv get` does: `kv/deploy/db` reads `kv/data/deploy/db`, and the fields are those of the secret, not its metadata. A path that already starts with `MOUNT/data/` is read as it is. The plugin asks the store which version a mount runs, once per mount and run, through `sys/internal/ui/mounts/PATH`; without the right to ask, it reads the path as it is.
+* On version 1, and on any other engine, the path is read as it is.
+* A field that holds a string gives that string. Any other field, such as a number or a list, gives its JSON: `5432`, `["a","b"]`.
+
+=== Once per run
+
+Every field of one path comes from a single read per run: `#username` and `#password` of the same dynamic path are one pair of credentials. sidera on its side reads each reference at most once per run, however many hosts and operations use it. The plugin keeps what it read in memory until the run ends, and writes it nowhere.
+
+=== Dynamic secrets and leases
+
+A read that the store answers with a lease, such as `database/creds/app`, gives the lease to sidera with the first field asked. At the end of the run, however it ended, sidera gives the leases back, and the plugin revokes them (`sys/leases/revoke`); a lease already gone is no error. A controller that is killed cannot revoke them: keep the roles' `default_ttl` short, so that the store ends what the run could not.
+
+[source,python]
+----
+user = secret("vault:database/creds/app#username")
+pw = secret("vault:database/creds/app#password")
+----
