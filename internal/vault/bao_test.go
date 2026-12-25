@@ -51,7 +51,7 @@ func startBao(t *testing.T) *bao {
 	b.id = docker(t, "run", "-d", "--rm", "--network", b.net, "-p", "127.0.0.1::8200", "--entrypoint", "sh", "openbao/openbao:latest",
 		"-c", "mkdir -p /tmp/certs && exec bao server -dev -dev-tls -dev-tls-cert-dir=/tmp/certs -dev-root-token-id=root -dev-listen-address=0.0.0.0:8200")
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", b.id).Run() })
-	b.addr = "https://" + strings.Replace(docker(t, "port", b.id, "8200/tcp"), "0.0.0.0", "127.0.0.1", 1)
+	b.addr = "https://127.0.0.1:" + docker(t, "inspect", "-f", `{{(index (index .NetworkSettings.Ports "8200/tcp") 0).HostPort}}`, b.id)
 	b.ca = filepath.Join(t.TempDir(), "ca.pem")
 	wait(t, "openbao", func() error {
 		out, err := exec.Command("docker", "exec", b.id, "cat", "/tmp/certs/vault-ca.pem").Output()
