@@ -3,7 +3,7 @@ module github.com/dihedron/sidera-vault-plugin
 go 1.27.5
 
 require (
-	github.com/dihedron/sidera v0.10.2
+	github.com/dihedron/sidera v0.12.0
 	github.com/jessevdk/go-flags v1.6.1
 	github.com/joho/godotenv v1.5.1
 	github.com/openbao/openbao/api/v2 v2.7.1
