@@ -6,7 +6,7 @@ The plugin has no operations: it resolves references, and sidera does the rest. 
 
 === What it needs
 
-* sidera 0.12.0 or later. The plugin says so itself, and an older sidera does not check it.
+* sidera 0.13.0 or later. The plugin says so itself, and an older sidera does not check it.
 * Vault or OpenBao, over HTTPS. The plugin is tested on OpenBao 2.7.
 * A token, or an AppRole, that may read the secrets the courses name (<<Access to the store>>).
 
