@@ -13,6 +13,7 @@ func Plugin() *sdk.Plugin {
 	return &sdk.Plugin{
 		Name:    "vault",
 		Version: metadata.VersionMajor + "." + metadata.VersionMinor + "." + metadata.VersionPatch,
+		Sidera:  ">=0.12.0",
 		Doc:     "Resolves vault: secret references from Vault or OpenBao.",
 		Config:  sdk.Settings[settings](s.configure),
 		Secrets: s,
