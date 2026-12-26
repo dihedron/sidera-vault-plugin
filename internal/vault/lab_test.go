@@ -4,6 +4,7 @@ package vault
 
 import (
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"io"
 	"io/fs"
@@ -16,6 +17,9 @@ import (
 	"sync"
 	"testing"
 )
+
+//go:embed testdata/lab.star
+var labCourse string
 
 // TestLab runs sidera itself, as an operator does: the plugin installed in
 // a project, a course whose request bodies are vault: secrets. Each body
@@ -49,12 +53,8 @@ func TestLab(t *testing.T) {
 		}
 	}
 	dir := b.project("    token: env:BAO_LAB_TOKEN\n")
-	course := `load("@op//http", "http")
-def main(ctx):
-    send = lambda ref: http.request(url = "` + srv.URL + `", secret_body = secret(ref)).out.body
-    return [send("vault:secret/db#password"), send("vault:database/creds/app#username"), send("vault:database/creds/app#password"), send("vault:database/creds/app#password")]
-`
-	if err := os.WriteFile(filepath.Join(dir, "site.star"), []byte(course), 0o600); err != nil {
+	course := strings.Replace(labCourse, "URL", srv.URL, 1)
+	if err := os.WriteFile(filepath.Join(dir, "main.star"), []byte(course), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	env := append(os.Environ(), "XDG_DATA_HOME="+t.TempDir(), "BAO_LAB_TOKEN=root")
@@ -72,8 +72,8 @@ def main(ctx):
 	if out := sidera("plugin", "list"); !strings.Contains(out, "vault") {
 		t.Errorf("plugin list:\n%s", out)
 	}
-	sidera("course", "preflight", "site.star")
-	out := sidera("course", "apply", "site.star", "-o", "plain", "--dir", "runs")
+	sidera("course", "preflight", "main.star")
+	out := sidera("course", "apply", "main.star", "-o", "plain", "--dir", "runs")
 
 	mu.Lock()
 	defer mu.Unlock()
