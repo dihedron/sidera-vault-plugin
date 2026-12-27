@@ -48,7 +48,7 @@
 * `*.mk` - The build: `go.mk`, `help.mk` and `release.mk` are identical in sidera, raphael, veho and ligo (keep them in sync with those copies); `Makefile` and `custom.mk` hold this project's settings and targets. Run `make help`.
 
 ## Project Notes
-* **License:** AGPL-3.0-only, as sidera-lxd-plugin. OpenBao's client (`github.com/openbao/openbao/api/v2`) is MPL-2.0. sidera stays MIT: it talks to the plugin over gRPC, as to a separate program. Do not copy code from this repository into sidera's.
+* **License:** AGPL-3.0-only, as sidera-lxd-plugin. OpenBao's client (`github.com/openbao/openbao/api/v2`) is MPL-2.0. sidera is under the same license (MIT up to 0.15.0), and talks to the plugin over gRPC, as to a separate program. Do not copy code from this repository into sidera's.
 * **The plugin holds the keys of the store:** whatever its token may read, every course of the project may read. Its token or AppRole comes from `env:` or `file:` only, and the policy should allow reads of the paths the courses name and nothing else. A value never appears in a log, an error or a result; the engine's redactor is the second line, not the first.
 * **HTTPS only:** the address must be `https://`, with TLS 1.2 or later and the system's CAs or a configured CA; no plain HTTP, no skipping verification.
 * **No environment:** the client is built from `api.NewConfig`, which reads no `VAULT_*` or `BAO_*` variable; everything the plugin uses is in its settings.
