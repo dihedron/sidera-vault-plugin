@@ -51,8 +51,8 @@ curl -fsSLO $repo/packaging/signing-key.asc
 gpg --import signing-key.asc
 gpg --verify checksums.txt.asc checksums.txt      # "Good signature from sidera-vault-plugin packaging"
 sha256sum --check --ignore-missing checksums.txt
-tar xzf sidera-vault-plugin_0.1.0_Linux_x86_64.tar.gz sidera-vault
-sidera plugin install vault@0.1.0 ./sidera-vault
+tar xzf sidera-vault-plugin_0.3.0_Linux_x86_64.tar.gz sidera-vault
+sidera plugin install vault@0.3.0 ./sidera-vault
 ```
 
 ## Use
@@ -78,6 +78,12 @@ def main(ctx):
     for h in ctx.fleet.all():
         file.content(h, path = "/etc/app/db.password", mode = "0600",
                      secret_data = secret("vault:kv/deploy/db#password"))
+```
+
+With sidera 0.18.0, the SSH key of a host or a group can come from here too, in `fleet.star`:
+
+```python
+group("web", ssh_key = secret("vault:kv/deploy/ssh#private_key"))
 ```
 
 The manual says more: policies, AppRole, dynamic secrets, errors.
