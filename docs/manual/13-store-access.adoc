@@ -14,6 +14,8 @@ plugins:
 
 `address` must be `https://`: the plugin refuses plain HTTP. It trusts the system's CAs, or only the CA of `ca` (a file, from the project's directory) or `ca_pem` (its PEM text, as a secret). It speaks TLS 1.2 or later.
 
+The connection offers `X25519MLKEM768` first, a post-quantum way to agree on its keys, so that what is recorded today cannot be read with a quantum computer later. A store built with Go 1.24 or later takes it, unless its settings or a proxy in front of it say otherwise. With one that does not, the way is a classical one, and nothing says so.
+
 === A token
 
 `token` is a secret reference, `env:` or `file:`, never the token itself: a plugin's settings take no secret from another plugin, so the token of the store cannot come from the store. Give the token a policy that reads the paths the courses name, and nothing else:
