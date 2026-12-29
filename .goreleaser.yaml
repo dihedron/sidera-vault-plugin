@@ -56,8 +56,62 @@ builds:
       - -X '{{.Env._GO_MK_VARS_METADATA_PACKAGE}}.GoReleaserVersion={{.Env._GORELEASER_VERSION}}'
     mod_timestamp: "{{ .CommitTimestamp }}"
 
-# no rpm, deb or apk: "sidera plugin install vault@VERSION FILE" installs and
-# pins the binary
+# A package puts the binary where "sidera plugin install vault" looks for it; the
+# project still pins it. No scripts: installing it runs nothing.
+nfpms:
+  - id: sidera-vault
+    package_name: sidera-vault-plugin
+    homepage: "https://github.com/dihedron/sidera-vault-plugin"
+    maintainer: "Andrea Funtò <dihedron.dev@gmail.com>"
+    description: |
+      The Vault plugin of sidera: secrets of HashiCorp Vault and OpenBao,
+      as vault: references.
+      Run "sidera plugin install vault" in a project to use it there.
+    vendor: "Andrea Funtò"
+    license: "AGPL-3.0-only"
+    formats:
+      - rpm
+      - deb
+      - apk
+    ids:
+      - sidera-vault
+    # the archive's binary, and a link with the name that sidera looks for
+    bindir: "/usr/lib/sidera/plugins/vault/{{ .Version }}/linux_{{ .Arch }}"
+    contents:
+      - src: sidera-vault
+        dst: "/usr/lib/sidera/plugins/vault/{{ .Version }}/linux_{{ .Arch }}/sidera-plugin-vault"
+        type: symlink
+      - src: ./LICENSE
+        dst: /usr/share/doc/sidera-vault-plugin/LICENSE
+        file_info:
+          mode: 0644
+      - src: ./README.md
+        dst: /usr/share/doc/sidera-vault-plugin/README.md
+        file_info:
+          mode: 0644
+    # the first sidera that installs a plugin from its package; the packages of
+    # sidera have epoch 1, which apk does not know
+    overrides:
+      deb:
+        dependencies:
+          - "sidera (>= 1:0.23.0)"
+      rpm:
+        dependencies:
+          - "sidera >= 1:0.23.0"
+      apk:
+        dependencies:
+          - "sidera>=0.23.0"
+    section: default
+    priority: "optional"
+    release: "1"
+    rpm:
+      signature:
+        key_file: '{{ if index .Env "GPG_KEY_FILE" }}{{ .Env.GPG_KEY_FILE }}{{ end }}'
+    deb:
+      signature:
+        key_file: '{{ if index .Env "GPG_KEY_FILE" }}{{ .Env.GPG_KEY_FILE }}{{ end }}'
+        type: origin
+
 archives:
   - id: sidera-vault
     formats:

@@ -17,6 +17,7 @@ The plugin runs where sidera does: Linux, macOS or Windows, on amd64 or arm64.
 Each release, on https://github.com/dihedron/sidera-vault-plugin/releases[GitHub], holds:
 
 * an archive for each platform, `sidera-vault-plugin_VERSION_OS_ARCH.tar.gz` (`.zip` for Windows), with the binary `sidera-vault`, the licence and the README;
+* a package for Linux, `sidera-vault-plugin_VERSION_linux_ARCH.deb`, `.rpm` and `.apk`, for amd64 and arm64, with the same binary;
 * the source archive, `sidera-vault-plugin_VERSION_source.tar.gz`;
 * a software bill of materials for each archive;
 * this manual, `sidera-vault-plugin-manual-VERSION.pdf`;
