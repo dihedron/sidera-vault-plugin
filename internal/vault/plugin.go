@@ -14,8 +14,10 @@ func Plugin() *sdk.Plugin {
 		Name:    "vault",
 		Version: metadata.VersionMajor + "." + metadata.VersionMinor + "." + metadata.VersionPatch,
 		Sidera:  "[0.13.0,)",
-		Doc:     "Resolves vault: secret references from Vault or OpenBao.",
+		Doc:     "Resolves vault: secret references from Vault or OpenBao, and has them sign SSH certificates.",
 		Config:  sdk.Settings[settings](s.configure),
 		Secrets: s,
+
+		Certificates: s,
 	}
 }

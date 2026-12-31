@@ -56,6 +56,8 @@ vault kv put kv/deploy/ssh private_key=@id_ed25519
 
 sidera reads the key when it first connects to such a host, uses it in memory, and offers that host no other key. The key must have no passphrase.
 
+No key at all is better: the next chapter has the store sign a certificate for each run.
+
 === The parameters of a course
 
 A parameter that is a secret takes a reference on the command line, and not the value. The courses of https://github.com/dihedron/sidera-module-library[sidera-module-library] take their passwords so:

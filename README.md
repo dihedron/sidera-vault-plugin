@@ -55,7 +55,7 @@ Known limits:
 
 - Only token, AppRole and JWT logins: Kubernetes and certificate logins are not supported yet.
 - Reads of one run go one at a time.
-- The plugin reads; it never writes, renews or rotates a secret.
+- The plugin reads secrets and has SSH certificates signed; it never writes, renews or rotates a secret.
 
 ## Install
 
@@ -112,6 +112,14 @@ With sidera 0.18.0, the SSH key of a host or a group can come from here too, in 
 
 ```python
 group("web", ssh_key = secret("vault:kv/deploy/ssh#private_key"))
+```
+
+With sidera 0.29.0, the store can sign an SSH certificate for each run instead, so that no key opens the hosts for good, in `sidera.yaml`:
+
+```yaml
+ssh:
+  certificates:
+    - signer: vault:ssh/sign/deploy
 ```
 
 The manual says more: policies, AppRole, dynamic secrets, errors.

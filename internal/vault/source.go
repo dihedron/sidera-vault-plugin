@@ -142,6 +142,9 @@ func (s *source) login(ctx context.Context, method, mount string, data map[strin
 	return nil
 }
 
+// errNoSettings is the answer of a plugin that cannot reach any store.
+var errNoSettings = sdk.Errorf("invalid_argument", "the plugin has no settings: plugins.vault in sidera.yaml")
+
 func (*source) Backends() []string { return []string{"vault"} }
 
 // Resolve reads PATH#FIELD; every field of a path comes from one read per
@@ -152,7 +155,7 @@ func (s *source) Resolve(ctx context.Context, _, loc string) ([]byte, string, er
 		return nil, "", err
 	}
 	if s.client == nil {
-		return nil, "", sdk.Errorf("invalid_argument", "the plugin has no settings: plugins.vault in sidera.yaml")
+		return nil, "", errNoSettings
 	}
 	// shortcut: one lock for all reads, so that two fields of a dynamic path
 	// share one read; per-path locks if runs read many paths at once
@@ -274,14 +277,20 @@ func (s *source) Close(ctx context.Context) error {
 // location splits PATH#FIELD; the path has no empty, . or .. segment.
 func location(loc string) (string, string, error) {
 	path, field, ok := strings.Cut(loc, "#")
-	bad := !ok || path == "" || field == "" || strings.Contains(field, "#") || strings.ContainsAny(path, "?")
-	for _, seg := range strings.Split(path, "/") {
-		bad = bad || seg == "" || seg == "." || seg == ".."
-	}
-	if bad {
+	if !ok || field == "" || strings.Contains(field, "#") || !plain(path) {
 		return "", "", sdk.Errorf("invalid_argument", "want PATH#FIELD, such as kv/db#password")
 	}
 	return path, field, nil
+}
+
+// plain says whether path has no query and no empty, . or .. segment.
+func plain(path string) bool {
+	for seg := range strings.SplitSeq(path, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return !strings.Contains(path, "?")
 }
 
 // failed gives an error of the store its kind; it keeps the status and

@@ -1,0 +1,9 @@
+{
+  "key_type": "ca",
+  "allow_user_certificates": true,
+  "allowed_users": "deploy",
+  "max_ttl": "1h",
+  "key_id_format": "{{token_display_name}}",
+  "default_extensions": {"permit-port-forwarding": ""},
+  "default_critical_options": {"source-address": "192.0.2.1/32"}
+}

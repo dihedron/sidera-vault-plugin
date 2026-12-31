@@ -31,6 +31,8 @@ include::manual/13-store-access.adoc[]
 
 include::manual/21-references.adoc[]
 
+include::manual/21b-ssh-certificates.adoc[]
+
 include::manual/22-errors-and-limits.adoc[]
 
 include::manual/23-reference.adoc[]
