@@ -270,3 +270,47 @@ func TestOpenBaoJWT(t *testing.T) {
 func settingsOf(addr string, ca []byte, token string) settings {
 	return settings{Address: addr, CAPEM: ca, JWT: jwt{Role: "deploy", Token: sdk.Secret(token)}}
 }
+
+// The SSH secrets engine signs what its role allows, and the policy says who
+// may ask it.
+func TestOpenBaoSSH(t *testing.T) {
+	b := startBao(t)
+	b.run("secrets", "enable", "ssh")
+	b.run("write", "ssh/config/ca", "generate_signing_key=true", "key_type=ed25519")
+	b.run("write", "ssh/roles/free", "key_type=ca", "allow_user_certificates=true", "allowed_users=deploy", "max_ttl=1h", "allow_user_key_ids=true")
+	docker(t, "cp", "testdata/ssh-role.json", b.id+":/tmp/ssh-role.json")
+	b.run("write", "ssh/roles/named", "@/tmp/ssh-role.json")
+	b.run("write", "sys/policies/acl/signer", `policy=path "ssh/sign/free" { capabilities = ["update"] }`)
+
+	t.Setenv("BAO_TEST_TOKEN", "root")
+	root := b.project("    token: env:BAO_TEST_TOKEN\n")
+	got := sdktest.CertificateSource(t, Plugin(), root, []sdktest.CertificateCase{
+		{Signer: "vault:ssh/sign/free", User: "deploy"},
+		{Signer: "vault:ssh/sign/named", User: "deploy", TTL: 5 * time.Minute},
+		{Signer: "vault:ssh/sign/free", User: "root", WantErr: "invalid_argument: ssh/sign/free: "},
+		{Signer: "vault:ssh/sign/free", User: "deploy", TTL: 2 * time.Hour, WantErr: "invalid_argument: ssh/sign/free: "},
+		{Signer: "vault:ssh/sign/nope", User: "deploy", WantErr: "nope"},
+		{Signer: "vault:ssh/sign/../roles/free", User: "deploy", WantErr: "want MOUNT/sign/ROLE"},
+		{Signer: "vault:secret/data/x", User: "deploy", WantErr: "secret/data/x"},
+	})
+	if t.Failed() {
+		return
+	}
+	if id := got[0].KeyId; !strings.HasPrefix(id, "sidera ") {
+		t.Errorf("the ID that was asked for: %q", id)
+	}
+	if c := got[1]; c.KeyId != "token" || c.CriticalOptions["source-address"] != "192.0.2.1/32" || len(c.Extensions) != 1 {
+		t.Errorf("the ID and the options of the role: %q, %v", c.KeyId, c.Permissions)
+	}
+	t.Setenv("BAO_TEST_TOKEN", b.run("token", "create", "-policy=signer", "-field=token"))
+	sdktest.CertificateSource(t, Plugin(), root, []sdktest.CertificateCase{
+		{Signer: "vault:ssh/sign/free", User: "deploy"},
+		{Signer: "vault:ssh/sign/named", User: "deploy", WantErr: "permission: ssh/sign/named: "},
+	})
+}
+
+func TestSignWithoutSettings(t *testing.T) {
+	if _, err := (&source{}).Sign(t.Context(), sdk.CertificateRequest{Location: "ssh/sign/x"}); kind(err) != "invalid_argument" {
+		t.Errorf("%v", err)
+	}
+}

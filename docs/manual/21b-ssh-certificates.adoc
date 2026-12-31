@@ -1,0 +1,56 @@
+== SSH certificates
+
+A private key in the store is still a key that opens the hosts for as long as they accept it, and whoever read it once has it. The SSH secrets engine of OpenBao and Vault does without one. sidera (0.29.0 or later) makes a key for the run, the store signs it for one login user and some minutes, and the hosts trust the store's authority.
+
+[source,yaml]
+----
+ssh:
+  certificates:
+    - signer: vault:ssh/sign/deploy   # MOUNT/sign/ROLE
+      hosts: group:linux              # all hosts, if left out
+      ttl: 15m
+----
+
+sidera's manual, in its chapter on SSH, says what happens in a run, and which hosts keep their keys. The private key never leaves sidera: the plugin gets the public one.
+
+=== In the store
+
+With OpenBao; Vault takes the same commands as `vault`:
+
+[source,bash]
+----
+bao secrets enable ssh
+bao write ssh/config/ca generate_signing_key=true key_type=ed25519
+bao read -field=public_key ssh/config/ca      # for TrustedUserCAKeys on the hosts
+bao write ssh/roles/deploy @role.json
+----
+
+`role.json` says what the role signs:
+
+[source,json]
+----
+{
+  "key_type": "ca",
+  "allow_user_certificates": true,
+  "allowed_users": "deploy",
+  "max_ttl": "1h",
+  "key_id_format": "{{token_display_name}}",
+  "default_extensions": {"permit-port-forwarding": ""},
+  "default_critical_options": {"source-address": "192.0.2.10/32"}
+}
+----
+
+* `allowed_users` holds the login users of the hosts. Give each kind of host a role of its own if they differ.
+* `max_ttl` has to be as long as the longest `ttl` that is asked for: the store refuses more.
+* `key_id_format` puts the name of who signed in to the store in the log of each host. With `allow_user_key_ids` set to true instead, the log has what sidera asks for, `sidera RUN_ID`, which names the run but proves nothing. A role that refuses the ID of sidera is asked again without it.
+* `permit-port-forwarding` is needed for jump hosts only.
+* `source-address` limits the certificate to the address of the controller, as the hosts see it. Leave it out if that changes, or if hosts are behind a jump host.
+
+The policy of the plugin's token, AppRole or JWT role needs one line for it:
+
+[source,hcl]
+----
+path "ssh/sign/deploy"   { capabilities = ["update"] }
+----
+
+Together with a token that says who runs sidera (<<Access to the store>>), the controller keeps no secret at all: no key for the hosts, and none for the store.
