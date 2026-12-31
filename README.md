@@ -8,7 +8,17 @@ The design is in sidera's repository: §5 and §7 of [sidera-secret-sources.md](
 
 ## Status
 
-Version 0.4.0, a preview, for trying the plugin out and commenting on it. Until 1.0.0, its settings may change between releases. It needs sidera 0.13.0 or later, and its packages for Linux 0.23.0.
+Version 0.5.0, a preview, for trying the plugin out and commenting on it. Until 1.0.0, its settings may change between releases. It needs sidera 0.13.0 or later, and its packages for Linux 0.23.0.
+
+New in 0.5.0:
+
+- **Sign in with a token that says who runs sidera**: `jwt: {role: ..., token: identity:openbao}`, with sidera 0.29.0 and SPIRE. No token of the store then lies on the controller. Other signed tokens, such as those of a pipeline, work too, from `env:` or `file:`.
+- **SSH certificates**: with `ssh.certificates` in `sidera.yaml` and sidera 0.29.0, the SSH engine of OpenBao or Vault signs a key that sidera makes for each run. No key that opens the hosts lies on the controller.
+- The Windows binary has an icon and the details of its version.
+
+Before upgrading:
+
+- Nothing has to change: `token` and `approle` work as before, and so does sidera 0.13.0 with them.
 
 New in 0.4.0:
 
@@ -72,15 +82,15 @@ sha256sum --check --ignore-missing checksums.txt
 From the package, on Linux, with sidera 0.23.0 or later from its own package; there are an `.rpm` and an `.apk` too:
 
 ```bash
-sudo apt install ./sidera-vault-plugin_0.4.0_linux_amd64.deb
+sudo apt install ./sidera-vault-plugin_0.5.0_linux_amd64.deb
 sidera plugin install vault                      # in the project
 ```
 
 From the archive:
 
 ```bash
-tar xzf sidera-vault-plugin_0.4.0_Linux_x86_64.tar.gz sidera-vault
-sidera plugin install vault@0.4.0 ./sidera-vault
+tar xzf sidera-vault-plugin_0.5.0_Linux_x86_64.tar.gz sidera-vault
+sidera plugin install vault@0.5.0 ./sidera-vault
 ```
 
 ## Use
