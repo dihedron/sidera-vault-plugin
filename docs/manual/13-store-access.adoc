@@ -44,6 +44,43 @@ plugins:
       secret_id: file:.state/vault-secret-id
 ----
 
-Set either `token` or `approle`, not both. Give the role a short `token_ttl`: a controller that is killed cannot revoke its token, and the TTL then ends it.
+Set one of `token`, `approle` and `jwt`. Give the role a short `token_ttl`: a controller that is killed cannot revoke its token, and the TTL then ends it. The plugin renews the token of a login while the run lasts, up to the role's `token_max_ttl`: make that longer than your longest run.
+
+=== A token that says who runs sidera
+
+An AppRole still leaves a secret on the controller. With https://spiffe.io[SPIFFE], nothing does: sidera (0.29.0 or later) asks the SPIRE agent of the machine for a signed token, which says which user, on which machine, runs which program, and the plugin signs in with it once per run.
+
+[source,yaml]
+----
+identity:
+  spiffe: unix:///run/spire/agent/public/api.sock
+plugins:
+  vault:
+    address: https://bao.example.org:8200
+    jwt:
+      mount: jwt                # where the method is mounted; the default
+      role: deploy
+      token: identity:openbao   # openbao is the audience
+----
+
+The store has to trust SPIRE, and to accept one identity. With OpenBao:
+
+[source,bash]
+----
+bao auth enable jwt
+bao write auth/jwt/config oidc_discovery_url=https://spire.example.org:8443 \
+    oidc_discovery_ca_pem=@spire-ca.crt bound_issuer=https://spire.example.org:8443
+bao write auth/jwt/role/deploy role_type=jwt user_claim=sub \
+    bound_subject=spiffe://example.org/controller/web-admin/ann bound_audiences=openbao \
+    token_policies=deploy token_ttl=5m token_max_ttl=8h
+----
+
+* `bound_subject` is the SPIFFE ID that SPIRE gives to the user on that machine. Without it, every identity of the trust domain gets in.
+* `bound_audiences` is the word after `identity:`. A token made for another service is refused.
+* The address is that of SPIRE's OIDC discovery provider, from which the store reads the public keys. The module `spire` of https://github.com/dihedron/sidera-module-library[sidera-module-library] installs SPIRE and the provider.
+
+`jwt.token` takes any token that the store can check, also from `env:` or `file:`: a pipeline of GitHub Actions or GitLab CI gets one from its platform.
+
+sidera's manual, in its chapter on secrets, says what such a token proves and what it does not.
 
 The plugin starts with an empty environment, so `VAULT_ADDR`, `VAULT_TOKEN`, `BAO_ADDR` and the like have no effect on it: everything it uses is in its settings.

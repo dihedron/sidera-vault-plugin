@@ -27,11 +27,15 @@ the namespace of the secrets
 
 | `token`
 | `optional[secret]` +
-a token; set token or approle
+a token; set one of token, approle and jwt
 
 | `approle`
 | `optional[record{mount: string, role_id: string, secret_id: secret}]` +
-an AppRole to log in with, once per run; set token or approle
+an AppRole to log in with, once per run
+
+| `jwt`
+| `optional[record{mount: string, role: string, token: secret}]` +
+a signed token that says who runs sidera, to log in with, once per run
 |===
 
 .Settings of approle
@@ -50,4 +54,22 @@ the role's ID
 | `secret_id`
 | `optional[secret]` +
 the role's secret ID
+|===
+
+.Settings of jwt
+[cols="1,3"]
+|===
+| Name | Type and meaning
+
+| `mount`
+| `optional[string]` +
+where the JWT method is mounted (default jwt)
+
+| `role`
+| `optional[string]` +
+the role to ask for
+
+| `token`
+| `optional[secret]` +
+the signed token, such as identity:openbao
 |===

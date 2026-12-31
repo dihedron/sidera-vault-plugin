@@ -23,6 +23,7 @@ type fake struct {
 	reads   map[string]int
 	revoked []string
 	selfRev []string
+	renewed int
 }
 
 func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -44,6 +45,16 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(200, map[string]any{"auth": map[string]any{"client_token": "s.approle"}})
 		return
 	}
+	if path == "auth/spire/login" {
+		var in map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if in["role"] != "deploy" || in["jwt"] != "signed" {
+			reply(400, map[string]any{"errors": []string{"error validating claims: claim \"sub\" does not match"}})
+			return
+		}
+		reply(200, map[string]any{"auth": map[string]any{"client_token": "s.jwt", "renewable": true, "lease_duration": 60}})
+		return
+	}
 	if r.Header.Get("X-Vault-Token") != f.token {
 		reply(403, map[string]any{"errors": []string{"permission denied"}})
 		return
@@ -53,6 +64,10 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case path == "auth/token/renew-self":
+		f.renewed++
+		reply(200, map[string]any{"auth": map[string]any{"client_token": f.token, "renewable": true, "lease_duration": 60}})
+		return
 	case path == "auth/token/revoke-self":
 		f.selfRev = append(f.selfRev, r.Header.Get("X-Vault-Token"))
 		w.WriteHeader(204)
@@ -133,14 +148,16 @@ func TestSettings(t *testing.T) {
 		edit func(*settings)
 		want string
 	}{
-		"http":       {func(s *settings) { s.Address = "http://vault.example.org" }, "address must be https://"},
-		"no address": {func(s *settings) { s.Address = "" }, "address must be https://"},
-		"neither":    {func(s *settings) { s.Token = nil }, "set token or approle"},
-		"both":       {func(s *settings) { s.AppRole = approle{RoleID: "role", SecretID: sdk.Secret("sid")} }, "set token or approle, not both"},
-		"half role":  {func(s *settings) { s.Token, s.AppRole = nil, approle{RoleID: "role"} }, "approle needs role_id and secret_id"},
-		"two CAs":    {func(s *settings) { s.CA = "ca.pem" }, "set ca or ca_pem, not both"},
-		"bad CA":     {func(s *settings) { s.CAPEM = sdk.Secret("junk") }, "ca_pem"},
-		"no CA file": {func(s *settings) { s.CAPEM, s.CA = nil, "nosuch.pem" }, "ca"},
+		"http":          {func(s *settings) { s.Address = "http://vault.example.org" }, "address must be https://"},
+		"no address":    {func(s *settings) { s.Address = "" }, "address must be https://"},
+		"neither":       {func(s *settings) { s.Token = nil }, "set one of token, approle and jwt"},
+		"both":          {func(s *settings) { s.AppRole = approle{RoleID: "role", SecretID: sdk.Secret("sid")} }, "set one of token, approle and jwt"},
+		"token and jwt": {func(s *settings) { s.JWT = jwt{Role: "deploy", Token: sdk.Secret("signed")} }, "set one of token, approle and jwt"},
+		"no role":       {func(s *settings) { s.Token, s.JWT = nil, jwt{Token: sdk.Secret("signed")} }, "jwt needs role and token"},
+		"half role":     {func(s *settings) { s.Token, s.AppRole = nil, approle{RoleID: "role"} }, "approle needs role_id and secret_id"},
+		"two CAs":       {func(s *settings) { s.CA = "ca.pem" }, "set ca or ca_pem, not both"},
+		"bad CA":        {func(s *settings) { s.CAPEM = sdk.Secret("junk") }, "ca_pem"},
+		"no CA file":    {func(s *settings) { s.CAPEM, s.CA = nil, "nosuch.pem" }, "ca"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := ok
@@ -272,6 +289,24 @@ func TestAppRole(t *testing.T) {
 	err := (&source{}).configure(t.Context(), s)
 	if kind(err) != "permission" || strings.Contains(err.Error(), "wrong") {
 		t.Errorf("bad secret_id: %v (%s)", err, kind(err))
+	}
+}
+
+func TestJWT(t *testing.T) {
+	f, s := server(t)
+	f.token = "s.jwt"
+	s.Token, s.JWT = nil, jwt{Mount: "spire", Role: "deploy", Token: sdk.Secret("signed")}
+	src := configured(t, s)
+	if v, _, err := src.Resolve(t.Context(), "vault", "kv/db#password"); err != nil || string(v) != "kv2-pw" {
+		t.Fatalf("%q, %v", v, err)
+	}
+	if err := src.Close(t.Context()); err != nil || strings.Join(f.selfRev, ",") != "s.jwt" {
+		t.Errorf("Close: %v, revoked %v", err, f.selfRev)
+	}
+	s.JWT.Token = sdk.Secret("forged")
+	err := (&source{}).configure(t.Context(), s)
+	if kind(err) != "permission" || strings.Contains(err.Error(), "forged") || !strings.Contains(err.Error(), "jwt login: ") {
+		t.Errorf("another token: %v (%s)", err, kind(err))
 	}
 }
 
