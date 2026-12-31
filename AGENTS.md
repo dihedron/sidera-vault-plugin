@@ -42,7 +42,7 @@
 ## Project Structure Overview
 * `cmd/sidera-vault` - The binary: started by sidera it serves the plugin protocol (`sdk.Serve`), started by a person it runs its command line.
 * `internal/command` - The command line, with `go-flags`: `version`, compact or verbose, with `-u` to ask GitHub for the latest release.
-* `internal/vault` - The plugin: the secret backend `vault`, its settings, the reads with their per-run cache, leases and the AppRole login.
+* `internal/vault` - The plugin: the secret backend `vault`, its settings, the reads with their per-run cache, leases and the logins (AppRole, JWT).
 * `pkg/metadata` - The build metadata injected at link time.
 * `.specs/` - Specifications of this repository; the plugin's own is §5 of sidera's `sidera-secret-sources.md` (rule 1).
 * `packaging/` - The script that makes the signing key, and its public half.
@@ -50,7 +50,7 @@
 
 ## Project Notes
 * **License:** AGPL-3.0-only, as sidera-lxd-plugin. OpenBao's client (`github.com/openbao/openbao/api/v2`) is MPL-2.0. sidera is under the same license (MIT up to 0.15.0), and talks to the plugin over gRPC, as to a separate program. Do not copy code from this repository into sidera's.
-* **The plugin holds the keys of the store:** whatever its token may read, every course of the project may read. Its token or AppRole comes from `env:` or `file:` only, and the policy should allow reads of the paths the courses name and nothing else. A value never appears in a log, an error or a result; the engine's redactor is the second line, not the first.
+* **The plugin holds the keys of the store:** whatever its token may read, every course of the project may read. Its token, AppRole or signed token comes from `env:`, `file:` or `identity:` only, and the policy should allow reads of the paths the courses name and nothing else. A value never appears in a log, an error or a result; the engine's redactor is the second line, not the first.
 * **HTTPS only:** the address must be `https://`, with TLS 1.2 or later and the system's CAs or a configured CA; no plain HTTP, no skipping verification.
 * **No environment:** the client is built from `api.NewConfig`, which reads no `VAULT_*` or `BAO_*` variable; everything the plugin uses is in its settings.
 * **No backward compatibility before 1.0**, as sidera (rule 8).

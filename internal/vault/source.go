@@ -24,14 +24,23 @@ type settings struct {
 	CA        string     `sidera:"ca" doc:"a file of the project with the CA to trust, instead of the system's"`
 	CAPEM     sdk.Secret `sidera:"ca_pem" doc:"the CA to trust, as PEM text"`
 	Namespace string     `sidera:"namespace" doc:"the namespace of the secrets"`
-	Token     sdk.Secret `sidera:"token" doc:"a token; set token or approle"`
-	AppRole   approle    `sidera:"approle" doc:"an AppRole to log in with, once per run; set token or approle"`
+	Token     sdk.Secret `sidera:"token" doc:"a token; set one of token, approle and jwt"`
+	AppRole   approle    `sidera:"approle" doc:"an AppRole to log in with, once per run"`
+	JWT       jwt        `sidera:"jwt" doc:"a signed token that says who runs sidera, to log in with, once per run"`
 }
 
 type approle struct {
 	Mount    string     `sidera:"mount" doc:"where the AppRole method is mounted (default approle)"`
 	RoleID   string     `sidera:"role_id" doc:"the role's ID"`
 	SecretID sdk.Secret `sidera:"secret_id" doc:"the role's secret ID"`
+}
+
+// jwt is a login with a token that somebody whom the store trusts has signed,
+// such as SPIRE (sidera's .specs/sidera-identity.md §3).
+type jwt struct {
+	Mount string     `sidera:"mount" doc:"where the JWT method is mounted (default jwt)"`
+	Role  string     `sidera:"role" doc:"the role to ask for"`
+	Token sdk.Secret `sidera:"token" doc:"the signed token, such as identity:openbao"`
 }
 
 // entry is a read of one path in the current run.
@@ -43,7 +52,7 @@ type entry struct {
 // source serves the backend vault.
 type source struct {
 	client  *api.Client
-	login   bool // the token came from AppRole: revoke it at shutdown
+	watch   *api.LifetimeWatcher // renews the token of a login, which is revoked at shutdown; nil for a token of the settings
 	mu      sync.Mutex
 	mounts  map[string]mount // by path read, for the run
 	entries map[string]*entry
@@ -54,16 +63,24 @@ type mount struct {
 	v2   bool
 }
 
+// configure checks the settings and signs in, if they do not hold a token.
 func (s *source) configure(ctx context.Context, in settings) error {
 	if !strings.HasPrefix(in.Address, "https://") {
 		return fmt.Errorf("address must be https://, not %q", in.Address)
 	}
 	role := in.AppRole.RoleID != "" || len(in.AppRole.SecretID) > 0
+	signed := in.JWT.Role != "" || len(in.JWT.Token) > 0
+	ways := 0
+	for _, way := range []bool{len(in.Token) > 0, role, signed} {
+		if way {
+			ways++
+		}
+	}
 	switch {
-	case len(in.Token) > 0 && role:
-		return errors.New("set token or approle, not both")
-	case len(in.Token) == 0 && !role:
-		return errors.New("set token or approle")
+	case ways != 1:
+		return errors.New("set one of token, approle and jwt")
+	case signed && (in.JWT.Role == "" || len(in.JWT.Token) == 0):
+		return errors.New("jwt needs role and token")
 	case role && (in.AppRole.RoleID == "" || len(in.AppRole.SecretID) == 0):
 		return errors.New("approle needs role_id and secret_id")
 	case in.CA != "" && len(in.CAPEM) > 0:
@@ -90,23 +107,38 @@ func (s *source) configure(ctx context.Context, in settings) error {
 		client.SetNamespace(strings.TrimSuffix(in.Namespace, "/") + "/")
 	}
 	s.client, s.mounts, s.entries = client, map[string]mount{}, map[string]*entry{}
-	if !role {
-		client.SetToken(string(in.Token))
-		return nil
+	switch {
+	case role:
+		return s.login(ctx, "approle", in.AppRole.Mount, map[string]any{"role_id": in.AppRole.RoleID, "secret_id": string(in.AppRole.SecretID)})
+	case signed:
+		return s.login(ctx, "jwt", in.JWT.Mount, map[string]any{"role": in.JWT.Role, "jwt": string(in.JWT.Token)})
 	}
-	m := in.AppRole.Mount
-	if m == "" {
-		m = "approle"
+	client.SetToken(string(in.Token))
+	return nil
+}
+
+// login gets a token from an auth method of the store, mounted under the
+// method's name unless mount says otherwise. The token is renewed until Close,
+// as a run may outlast it: a signed token that was good for minutes cannot be
+// used a second time.
+func (s *source) login(ctx context.Context, method, mount string, data map[string]any) error {
+	if mount == "" {
+		mount = method
 	}
-	r, err := client.Logical().WriteWithContext(ctx, "auth/"+m+"/login", map[string]any{"role_id": in.AppRole.RoleID, "secret_id": string(in.AppRole.SecretID)})
+	r, err := s.client.Logical().WriteWithContext(ctx, "auth/"+mount+"/login", data)
 	if err != nil {
-		return failed("approle login", err)
+		return failed(method+" login", err)
 	}
 	if r == nil || r.Auth == nil || r.Auth.ClientToken == "" {
-		return sdk.Errorf("permission", "approle login: no token in the answer")
+		return sdk.Errorf("permission", "%s login: no token in the answer", method)
 	}
-	client.SetToken(r.Auth.ClientToken)
-	s.login = true
+	s.client.SetToken(r.Auth.ClientToken)
+	if s.watch, err = s.client.NewLifetimeWatcher(&api.LifetimeWatcherInput{Secret: r}); err != nil {
+		return fmt.Errorf("%s login: %w", method, err)
+	}
+	// it ends by itself when the token cannot be renewed any more: what the
+	// plugin asks the store after that says so
+	go s.watch.Start()
 	return nil
 }
 
@@ -226,14 +258,15 @@ func (s *source) Release(ctx context.Context, leases []string) error {
 	return errors.Join(errs...)
 }
 
-// Close revokes the token AppRole gave; a configured token is left alone.
+// Close revokes the token that a login gave; a configured token is left alone.
 func (s *source) Close(ctx context.Context) error {
-	if !s.login {
+	if s.watch == nil {
 		return nil
 	}
-	s.login = false
+	s.watch.Stop()
+	s.watch = nil
 	if err := s.client.Auth().Token().RevokeSelfWithContext(ctx, ""); err != nil {
-		return failed("revoke the approle token", err)
+		return failed("revoke the token of the login", err)
 	}
 	return nil
 }

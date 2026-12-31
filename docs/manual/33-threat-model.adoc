@@ -8,13 +8,13 @@
 | Errors hold the path, the field and Vault's error strings, never a value or the body of an answer. sidera registers each value with its redactor before it uses it; the tests check that no value appears in an error or an event.
 
 | The plugin's own credentials leak
-| The token and the secret ID come from `env:` or `file:` references, are registered with sidera's redactor, and reach only this plugin's settings.
+| The token, the secret ID and the signed token come from `env:`, `file:` or `identity:` references, are registered with sidera's redactor, and reach only this plugin's settings.
 
 | A man in the middle between the plugin and the store
 | `https` only, TLS 1.2 or later, and the system's CAs or the configured CA.
 
 | Dynamic credentials outlive the run
-| Their leases are revoked when the run ends, failed and cancelled runs included; the AppRole token is revoked at shutdown. A killed controller cannot revoke: the TTLs of the store are the backstop.
+| Their leases are revoked when the run ends, failed and cancelled runs included; the token of a login is revoked at shutdown. A killed controller cannot revoke: the TTLs of the store are the backstop.
 
 | A course reads more than it should
 | The plugin can read only what its token's policy allows: give it one per project, with read on the paths the courses name.

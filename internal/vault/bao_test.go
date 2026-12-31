@@ -1,6 +1,14 @@
 package vault
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dihedron/sidera/pkg/sdk"
 	"github.com/dihedron/sidera/pkg/sdk/sdktest"
 )
 
@@ -161,4 +170,103 @@ func TestOpenBao(t *testing.T) {
 			t.Errorf("tokens before\n%s\nafter\n%s", before, after)
 		}
 	})
+}
+
+// signer signs tokens as SPIRE does.
+type signer struct{ key *ecdsa.PrivateKey }
+
+func (s signer) token(t *testing.T, sub, aud string, ttl time.Duration) string {
+	t.Helper()
+	claims, err := json.Marshal(map[string]any{"sub": sub, "aud": []string{aud}, "iat": time.Now().Unix(), "exp": time.Now().Add(ttl).Unix()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc := base64.RawURLEncoding.EncodeToString
+	text := enc([]byte(`{"alg":"ES256","typ":"JWT"}`)) + "." + enc(claims)
+	sum := sha256.Sum256([]byte(text))
+	r, v, err := ecdsa.Sign(rand.Reader, s.key, sum[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig := make([]byte, 64)
+	r.FillBytes(sig[:32])
+	v.FillBytes(sig[32:])
+	return text + "." + enc(sig)
+}
+
+func newSigner(t *testing.T) (signer, string) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signer{key}, string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub}))
+}
+
+// The store accepts one subject and one audience, signed by whom it trusts, and
+// a run may last longer than the token that it signs in with and the token
+// that it gets.
+func TestOpenBaoJWT(t *testing.T) {
+	b := startBao(t)
+	const ann = "spiffe://example.org/controller/y/ann"
+	mine, pub := newSigner(t)
+	other, _ := newSigner(t)
+	b.run("kv", "put", "-mount=secret", "db", "password=v2-password")
+	b.run("write", "sys/policies/acl/reader", `policy=path "secret/*" { capabilities = ["read"] }`)
+	b.run("auth", "enable", "jwt")
+	b.run("write", "auth/jwt/config", "jwt_validation_pubkeys="+pub)
+	b.run("write", "auth/jwt/role/deploy", "role_type=jwt", "user_claim=sub", "bound_subject="+ann, "bound_audiences=openbao", "token_policies=reader", "token_ttl=6s", "token_max_ttl=10m")
+	settings := b.project("    jwt:\n      role: deploy\n      token: env:BAO_TEST_JWT\n")
+
+	t.Run("in", func(t *testing.T) {
+		before := b.run("list", "-format=json", "auth/token/accessors")
+		t.Setenv("BAO_TEST_JWT", mine.token(t, ann, "openbao", time.Minute))
+		sdktest.SecretSource(t, Plugin(), settings, []sdktest.SecretCase{
+			{Ref: "vault:secret/db#password", Want: "v2-password"},
+			{Ref: "vault:sys/mounts#x", WantErr: "permission"},
+		})
+		if after := b.run("list", "-format=json", "auth/token/accessors"); after != before {
+			t.Errorf("tokens before\n%s\nafter\n%s", before, after)
+		}
+	})
+	ca, err := os.ReadFile(b.ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := func(token string) (*source, error) {
+		s := &source{}
+		return s, s.configure(t.Context(), settingsOf(b.addr, ca, token))
+	}
+	t.Run("long run", func(t *testing.T) {
+		s, err := login(mine.token(t, ann, "openbao", 2*time.Second))
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(9 * time.Second) // both tokens would have ended
+		if v, _, err := s.Resolve(t.Context(), "vault", "secret/db#password"); err != nil || string(v) != "v2-password" {
+			t.Errorf("%q, %v", v, err)
+		}
+		if err := s.Close(t.Context()); err != nil {
+			t.Error(err)
+		}
+	})
+	for name, token := range map[string]string{
+		"another user":     mine.token(t, "spiffe://example.org/controller/y/bob", "openbao", time.Minute),
+		"another machine":  mine.token(t, "spiffe://example.org/controller/z/ann", "openbao", time.Minute),
+		"another audience": mine.token(t, ann, "shop", time.Minute),
+		"another signer":   other.token(t, ann, "openbao", time.Minute),
+		"ended":            mine.token(t, ann, "openbao", -5*time.Minute),
+	} {
+		if _, err := login(token); kind(err) != "permission" || strings.Contains(err.Error(), token) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func settingsOf(addr string, ca []byte, token string) settings {
+	return settings{Address: addr, CAPEM: ca, JWT: jwt{Role: "deploy", Token: sdk.Secret(token)}}
 }

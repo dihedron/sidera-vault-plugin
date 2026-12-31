@@ -46,14 +46,14 @@ Before upgrading:
 
 New in 0.1.0:
 
-- **The backend `vault`**: references `vault:PATH#FIELD`, for Vault and OpenBao over HTTPS, with a token or an AppRole (whose token is revoked when the plugin shuts down), a namespace, and the system's CAs or one of the project.
+- **The backend `vault`**: references `vault:PATH#FIELD`, for Vault and OpenBao over HTTPS, with a token, or by a login with an AppRole or a signed token such as SPIRE's (whose own token is renewed during the run, and revoked when the plugin shuts down), a namespace, and the system's CAs or one of the project.
 - **KV versions 1 and 2**: on a version 2 mount, `data/` is inserted as `vault kv get` does. A string field gives the string, any other its JSON.
 - **One read per path and run**, so that the fields of a dynamic secret match, and its **lease revoked** at the end of the run, however it ended.
 - **The sidera-vault-plugin Manual**, attached to the release as a PDF: setup, operation and architecture and design, with the reference of the settings generated from the plugin's manifest.
 
 Known limits:
 
-- Only token and AppRole logins: Kubernetes, JWT and certificate logins are not supported yet.
+- Only token, AppRole and JWT logins: Kubernetes and certificate logins are not supported yet.
 - Reads of one run go one at a time.
 - The plugin reads; it never writes, renews or rotates a secret.
 
@@ -92,7 +92,7 @@ plugins:
   vault:
     address: https://vault.example.org:8200
     ca: certs/vault-ca.pem        # optional: the CA to trust instead of the system's
-    token: env:VAULT_TOKEN        # or approle: {role_id: ..., secret_id: file:.state/secret-id}
+    token: env:VAULT_TOKEN        # or approle: {role_id: ..., secret_id: file:.state/secret-id}, or jwt: {role: ..., token: identity:openbao}
 ```
 
 In a course:
